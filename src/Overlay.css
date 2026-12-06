@@ -1,0 +1,64 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.overlay img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  /* width/height are set inline: exact physical size of the monitor / devicePixelRatio */
+  pointer-events: none;
+}
+
+.overlay .dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* The huge shadow darkens everything except the selected area */
+.overlay .selection {
+  position: absolute;
+  border: 2px solid #3b82f6;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.overlay .size-label {
+  position: absolute;
+  left: -2px;
+  top: -26px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #3b82f6;
+  color: #fff;
+  font: 600 12px "Segoe UI", sans-serif;
+  white-space: nowrap;
+}
+
+.overlay .hint {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(20, 22, 28, 0.85);
+  color: #e6e8ec;
+  font: 500 13px "Segoe UI", sans-serif;
+  pointer-events: none;
+}
