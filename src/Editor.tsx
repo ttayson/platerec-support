@@ -16,7 +16,18 @@ type Shape =
       color: string;
       thickness: number;
     }
-  | { type: "text"; x: number; y: number; text: string; color: string; thickness: number };
+  | {
+      type: "text";
+      x: number;
+      y: number;
+      text: string;
+      color: string;
+      size: number; // in "units": scaled with the image width, like the strokes
+      bold: boolean;
+      italic: boolean;
+      marker: boolean; // filled background behind the text
+      outline: boolean; // border around the letters
+    };
 
 type TextShape = Extract<Shape, { type: "text" }>;
 
@@ -42,10 +53,24 @@ interface Prefs {
   tool: Tool;
   color: string;
   thickness: number;
+  fontSize: number;
+  bold: boolean;
+  italic: boolean;
+  marker: boolean;
+  outline: boolean;
 }
 
 function loadPrefs(): Prefs {
-  const fallback: Prefs = { tool: "arrow", color: COLORS[0], thickness: DEFAULT_THICKNESS };
+  const fallback: Prefs = {
+    tool: "arrow",
+    color: COLORS[0],
+    thickness: DEFAULT_THICKNESS,
+    fontSize: DEFAULT_FONT_SIZE,
+    bold: true,
+    italic: false,
+    marker: false,
+    outline: false,
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "null");
     if (!saved) return fallback;
@@ -56,6 +81,14 @@ function loadPrefs(): Prefs {
         typeof saved.thickness === "number" && saved.thickness >= 1 && saved.thickness <= 12
           ? saved.thickness
           : fallback.thickness,
+      fontSize:
+        typeof saved.fontSize === "number" && saved.fontSize >= MIN_FONT_SIZE && saved.fontSize <= MAX_FONT_SIZE
+          ? saved.fontSize
+          : fallback.fontSize,
+      bold: typeof saved.bold === "boolean" ? saved.bold : fallback.bold,
+      italic: typeof saved.italic === "boolean" ? saved.italic : fallback.italic,
+      marker: typeof saved.marker === "boolean" ? saved.marker : fallback.marker,
+      outline: typeof saved.outline === "boolean" ? saved.outline : fallback.outline,
     };
   } catch {
     return fallback;
@@ -72,18 +105,42 @@ const MIN_THICKNESS = 1;
 const MAX_THICKNESS = 12;
 const DEFAULT_THICKNESS = 4; // same weight the arrow always had
 
-// Text height follows the same slider as the strokes
-const textPixelSize = (thickness: number, unit: number) => unit * (5 + thickness * 3.75);
-const fontFor = (size: number) => `bold ${size}px "Segoe UI", sans-serif`;
+const MIN_FONT_SIZE = 8;
+const MAX_FONT_SIZE = 96;
+const DEFAULT_FONT_SIZE = 20; // same size the text always had
+const FONT_STACK = '"Segoe UI", system-ui, sans-serif';
+
+const fontFor = (size: number, bold: boolean, italic: boolean) =>
+  `${italic ? "italic " : ""}${bold ? "bold " : ""}${size}px ${FONT_STACK}`;
+
+/** Readable text color on top of a marker of the given color. */
+function textOn(background: string): string {
+  const n = parseInt(background.slice(1), 16);
+  const luma = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return luma > 0.6 ? "#111827" : "#ffffff";
+}
+
+/** Outline color that stands out from the text color (white around dark text). */
+function outlineFor(fill: string): string {
+  const n = parseInt(fill.slice(1), 16);
+  const luma = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return luma < 0.2 ? "#ffffff" : "#000000";
+}
+
+// Space the marker adds around the text
+const markerPadX = (size: number) => size * 0.3;
+const markerPadY = (size: number) => size * 0.12;
 
 /** Bounding box of a text annotation (used to grab and move it). */
 function textBounds(ctx: CanvasRenderingContext2D, s: TextShape, unit: number) {
-  const size = textPixelSize(s.thickness, unit);
+  const size = s.size * unit;
   ctx.save();
-  ctx.font = fontFor(size);
+  ctx.font = fontFor(size, s.bold, s.italic);
   const w = ctx.measureText(s.text).width;
   ctx.restore();
-  return { x: s.x, y: s.y, w, h: size * 1.2 };
+  const px = s.marker ? markerPadX(size) : 0;
+  const py = s.marker ? markerPadY(size) : 0;
+  return { x: s.x - px, y: s.y - py, w: w + px * 2, h: size * 1.2 + py * 2 };
 }
 
 // ---------- Drawing ----------
@@ -99,20 +156,34 @@ function drawShape(
   ctx.fillStyle = s.color;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  const lineWidth = unit * s.thickness;
-  ctx.lineWidth = lineWidth;
 
   if (s.type === "text") {
-    const size = textPixelSize(s.thickness, unit);
-    ctx.font = fontFor(size);
+    const size = s.size * unit;
+    ctx.font = fontFor(size, s.bold, s.italic);
     ctx.textBaseline = "top";
-    ctx.lineWidth = size / 6;
-    ctx.strokeStyle = s.color === "#111827" ? "rgba(255,255,255,.85)" : "rgba(0,0,0,.65)";
-    ctx.strokeText(s.text, s.x, s.y);
+    if (s.marker) {
+      const w = ctx.measureText(s.text).width;
+      const px = markerPadX(size);
+      const py = markerPadY(size);
+      ctx.beginPath();
+      ctx.roundRect(s.x - px, s.y - py, w + px * 2, size * 1.2 + py * 2, size * 0.25);
+      ctx.fill();
+      ctx.fillStyle = textOn(s.color);
+    }
+    if (s.outline) {
+      // Thin and fully opaque so the edge stays crisp on any background
+      ctx.lineWidth = size / 7;
+      ctx.miterLimit = 2;
+      ctx.strokeStyle = outlineFor(s.marker ? textOn(s.color) : s.color);
+      ctx.strokeText(s.text, s.x, s.y);
+    }
     ctx.fillText(s.text, s.x, s.y);
     ctx.restore();
     return;
   }
+
+  const lineWidth = unit * s.thickness;
+  ctx.lineWidth = lineWidth;
 
   const x = Math.min(s.x1, s.x2);
   const y = Math.min(s.y1, s.y2);
@@ -174,6 +245,22 @@ const Icon = ({ d, children }: { d?: string; children?: React.ReactNode }) => (
     {children}
   </svg>
 );
+
+const ICON_CAPTURE = (
+  <Icon>
+    <path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" />
+    <circle cx="12" cy="12" r="3" />
+  </Icon>
+);
+const ICON_COPY = (
+  <Icon>
+    <rect x="9" y="9" width="13" height="13" rx="2" />
+    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+  </Icon>
+);
+const ICON_SAVE = <Icon d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />;
+const ICON_UPLOAD = <Icon d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" />;
+const ICON_CHECK = <Icon d="M20 6L9 17l-5-5" />;
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   { id: "arrow", label: "Arrow", icon: <Icon d="M5 19L19 5M19 5H9M19 5v10" /> },
@@ -241,6 +328,12 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
   const [uploading, setUploading] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const [thickness, setThickness] = useState(initialPrefs.thickness);
+  const [fontSize, setFontSize] = useState(initialPrefs.fontSize);
+  const [bold, setBold] = useState(initialPrefs.bold);
+  const [italic, setItalic] = useState(initialPrefs.italic);
+  const [marker, setMarker] = useState(initialPrefs.marker);
+  const [outline, setOutline] = useState(initialPrefs.outline);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [scale, setScale] = useState(1);
   // Device pixel ratio of the monitor the window is on (1.25 at 125% Windows scaling)
   const [dpr, setDpr] = useState(window.devicePixelRatio || 1);
@@ -293,8 +386,11 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
   }, [onStatus, setShapesNow]);
 
   useEffect(() => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ tool, color, thickness }));
-  }, [tool, color, thickness]);
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ tool, color, thickness, fontSize, bold, italic, marker, outline }),
+    );
+  }, [tool, color, thickness, fontSize, bold, italic, marker, outline]);
 
   // Image delivered from outside (new capture)
   useEffect(() => {
@@ -382,7 +478,7 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
     if (!cancel && value) {
       update([
         ...shapesRef.current,
-        { type: "text", x: box.x, y: box.y, text: value, color, thickness },
+        { type: "text", x: box.x, y: box.y, text: value, color, size: fontSize, bold, italic, marker, outline },
       ]);
     }
   };
@@ -534,6 +630,7 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
       const pngBase64 = canvas.toDataURL("image/png").split(",")[1];
       const url = await invoke<string>("upload_screenshot", { pngBase64 });
       setLink(url);
+      setLinkCopied(false);
       await navigator.clipboard.writeText(url);
       onStatus("Link copied to the clipboard!");
     } catch (error) {
@@ -547,17 +644,24 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
     if (!link) return;
     navigator.clipboard
       .writeText(link)
-      .then(() => onStatus("Link copied to the clipboard!"))
+      .then(() => {
+        onStatus("Link copied to the clipboard!");
+        setLinkCopied(true);
+        setTimeout(() => setLinkCopied(false), 1500);
+      })
       .catch((error) => onStatus(`Copy failed: ${error}`));
   };
 
-  const textSize = image
-    ? textPixelSize(thickness, Math.max(1, image.naturalWidth / 500)) * scale
-    : 16;
+  // Size of the text box shown while typing (screen pixels)
+  const textSize = image ? fontSize * Math.max(1, image.naturalWidth / 500) * scale : 16;
+
+  // Keeps the text box focused while the style buttons are used
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
   return (
     <div className="editor">
       <div className="editor-toolbar">
+       <div className="toolbar-row">
         <div className="group">
           {TOOLS.map((t) => (
             <button
@@ -584,23 +688,89 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
           ))}
         </div>
 
-        <div className="group thickness">
-          <span className="dot-slot">
-            <span
-              className="dot-preview"
-              style={{ width: 3 + thickness * 1.5, height: 3 + thickness * 1.5, background: color }}
+        {tool === "text" ? (
+          <div className="group text-style">
+            <button
+              className="icon-btn"
+              title="Text size: smaller"
+              aria-label="Text size: smaller"
+              onMouseDown={keepFocus}
+              onClick={() => setFontSize((v) => Math.max(MIN_FONT_SIZE, v - 2))}
+            >
+              −
+            </button>
+            <span className="size-value" title="Text size">
+              {fontSize}
+            </span>
+            <button
+              className="icon-btn"
+              title="Text size: larger"
+              aria-label="Text size: larger"
+              onMouseDown={keepFocus}
+              onClick={() => setFontSize((v) => Math.min(MAX_FONT_SIZE, v + 2))}
+            >
+              +
+            </button>
+            <button
+              className={`icon-btn ${bold ? "on" : ""}`}
+              title="Bold"
+              aria-label="Bold"
+              aria-pressed={bold}
+              onMouseDown={keepFocus}
+              onClick={() => setBold((v) => !v)}
+            >
+              <b>B</b>
+            </button>
+            <button
+              className={`icon-btn ${italic ? "on" : ""}`}
+              title="Italic"
+              aria-label="Italic"
+              aria-pressed={italic}
+              onMouseDown={keepFocus}
+              onClick={() => setItalic((v) => !v)}
+            >
+              <i>i</i>
+            </button>
+            <button
+              className={`icon-btn ${marker ? "on" : ""}`}
+              title="Marker (background behind the text)"
+              aria-label="Marker (background behind the text)"
+              aria-pressed={marker}
+              onMouseDown={keepFocus}
+              onClick={() => setMarker((v) => !v)}
+            >
+              <span className="marker-glyph">A</span>
+            </button>
+            <button
+              className={`icon-btn ${outline ? "on" : ""}`}
+              title="Outline (border around the text)"
+              aria-label="Outline (border around the text)"
+              aria-pressed={outline}
+              onMouseDown={keepFocus}
+              onClick={() => setOutline((v) => !v)}
+            >
+              <span className="outline-glyph">A</span>
+            </button>
+          </div>
+        ) : (
+          <div className="group thickness">
+            <span className="dot-slot">
+              <span
+                className="dot-preview"
+                style={{ width: 3 + thickness * 1.5, height: 3 + thickness * 1.5, background: color }}
+              />
+            </span>
+            <input
+              type="range"
+              min={MIN_THICKNESS}
+              max={MAX_THICKNESS}
+              step={0.5}
+              value={thickness}
+              title={`Thickness: ${thickness}`}
+              onChange={(e) => setThickness(Number(e.target.value))}
             />
-          </span>
-          <input
-            type="range"
-            min={MIN_THICKNESS}
-            max={MAX_THICKNESS}
-            step={0.5}
-            value={thickness}
-            title={`Thickness: ${thickness}`}
-            onChange={(e) => setThickness(Number(e.target.value))}
-          />
-        </div>
+          </div>
+        )}
 
         <div className="group">
           <button className="icon-btn" title={`Undo (${modKey}+Z)`} disabled={!canUndo} onClick={undo}>
@@ -616,19 +786,51 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
           </button>
         </div>
 
-        <div className="spacer" />
+       </div>
 
-        <button className="text-btn" onClick={onCapture}>New capture</button>
-        <button className="text-btn" onClick={copyImage} disabled={!image}>Copy</button>
-        {link && (
-          <button className="link-chip" onClick={copyLink} title="Click to copy the link again">
-            {link.replace(/^https?:\/\//, "")}
-          </button>
-        )}
-        <button className="text-btn" onClick={saveImage} disabled={!image}>Save</button>
-        <button className="text-btn primary" onClick={uploadImage} disabled={!image || uploading}>
+       <div className="toolbar-row actions">
+        <button className="icon-btn action" title="New capture" aria-label="New capture" onClick={onCapture}>
+          {ICON_CAPTURE}
+        </button>
+        <button
+          className="icon-btn action"
+          title="Copy image"
+          aria-label="Copy image"
+          onClick={copyImage}
+          disabled={!image}
+        >
+          {ICON_COPY}
+        </button>
+        <button
+          className="icon-btn action"
+          title="Save to file"
+          aria-label="Save to file"
+          onClick={saveImage}
+          disabled={!image}
+        >
+          {ICON_SAVE}
+        </button>
+        <button className="text-btn primary with-icon" onClick={uploadImage} disabled={!image || uploading}>
+          {ICON_UPLOAD}
           {uploading ? "Uploading..." : "Upload"}
         </button>
+
+        {link && (
+          <div className="link-row">
+            <span className="link-text" title={link}>
+              {link.replace(/^https?:\/\//, "")}
+            </span>
+            <button
+              className="icon-btn action"
+              title={linkCopied ? "Copied!" : "Copy link"}
+              aria-label="Copy link"
+              onClick={copyLink}
+            >
+              {linkCopied ? ICON_CHECK : ICON_COPY}
+            </button>
+          </div>
+        )}
+       </div>
       </div>
 
       <div className="editor-stage" ref={stageRef}>
@@ -655,7 +857,16 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
                   left: textBox.x * scale,
                   top: textBox.y * scale,
                   fontSize: textSize,
-                  color,
+                  fontWeight: bold ? "bold" : "normal",
+                  fontStyle: italic ? "italic" : "normal",
+                  color: marker ? textOn(color) : color,
+                  ...(marker ? { background: color } : {}),
+                  ...(outline
+                    ? {
+                        textShadow:
+                          "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000",
+                      }
+                    : {}),
                 }}
                 placeholder="Type and press Enter"
                 onKeyDown={(e) => {

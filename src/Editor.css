@@ -9,12 +9,24 @@
 
 .editor-toolbar {
   display: flex;
+  flex-direction: column;
+  background: #272b33;
+  border-bottom: 1px solid #343944;
+}
+
+.toolbar-row {
+  display: flex;
   align-items: center;
   gap: 14px;
   padding: 8px 12px;
-  background: #272b33;
-  border-bottom: 1px solid #343944;
   flex-wrap: wrap;
+}
+
+/* Second row: actions and the link of the last upload */
+.toolbar-row.actions {
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #343944;
 }
 
 .editor-toolbar .group {
@@ -29,8 +41,57 @@
   border-right: none;
 }
 
-.editor-toolbar .spacer {
-  flex: 1;
+/* Bordered icon buttons for the action row */
+.icon-btn.action {
+  border: 1px solid #434a58;
+  background: #2f3540;
+  color: #e6e8ec;
+}
+
+.icon-btn.action:hover:not(:disabled) {
+  background: #3a4150;
+}
+
+.text-btn.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Text style controls (size, bold, italic, marker) */
+.text-style .icon-btn {
+  font-size: 16px;
+}
+
+.size-value {
+  min-width: 26px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.outline-glyph {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+}
+
+.marker-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .icon-btn {
@@ -139,8 +200,7 @@
   padding: 0 2px;
   border: 1px dashed #3b82f6;
   background: rgba(0, 0, 0, 0.35);
-  font-weight: bold;
-  font-family: "Segoe UI", sans-serif;
+  font-family: "Segoe UI", system-ui, sans-serif;
   line-height: 1.2;
   outline: none;
 }
@@ -191,9 +251,19 @@
   cursor: pointer;
 }
 
-/* Link of the last upload */
-.link-chip {
-  max-width: 220px;
+/* Link of the last upload, with its copy button next to it */
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: 6px;
+  padding-left: 14px;
+  border-left: 1px solid #3a404c;
+}
+
+.link-text {
+  max-width: 340px;
   padding: 6px 10px;
   border: 1px solid #2f6f4a;
   border-radius: 6px;
@@ -203,9 +273,5 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.link-chip:hover {
-  background: #265039;
+  user-select: text;
 }
