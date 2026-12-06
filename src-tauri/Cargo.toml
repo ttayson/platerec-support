@@ -29,6 +29,7 @@ base64 = "0.22.1"
 xcap = "0.9.11"
 image = "0.25.10"
 tauri-plugin-global-shortcut = "2.4.1"
+tauri-plugin-autostart = "2.7.0"
 
 # Dependencies (image encoding, screen capture, ...) are compiled with optimizations even in
 # dev builds. Without this, encoding a screenshot takes seconds instead of milliseconds.

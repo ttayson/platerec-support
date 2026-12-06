@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { DEFAULT_HOTKEY, formatKey, metaName, modKey } from "./platform";
 import "./App.css";
 
@@ -108,6 +109,7 @@ function App() {
   const [appliedHotkey, setAppliedHotkey] = useState<string>(DEFAULT_HOTKEY); // active hotkey
   const [hotkeyFeedback, setHotkeyFeedback] = useState<HotkeyFeedback>(null);
   const [hotkeyBusy, setHotkeyBusy] = useState(false);
+  const [launchAtLogin, setLaunchAtLogin] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [apiResult, setApiResult] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -219,6 +221,26 @@ function App() {
       if (unlisten) unlisten();
     };
   }, [handleFileUpload]);
+
+  // The launch-at-login state lives in the OS, so read it from there
+  useEffect(() => {
+    isEnabled()
+      .then(setLaunchAtLogin)
+      .catch((error) => console.error("Failed to read launch at login:", error));
+  }, []);
+
+  const toggleLaunchAtLogin = async (shouldLaunch: boolean) => {
+    try {
+      if (shouldLaunch) {
+        await enable();
+      } else {
+        await disable();
+      }
+      setLaunchAtLogin(await isEnabled());
+    } catch (error) {
+      setStatusMessage(`Could not change launch at login: ${error}`);
+    }
+  };
 
   // Load the saved settings
   useEffect(() => {
@@ -552,6 +574,18 @@ function App() {
 
         {activeTab === "config" && (
           <section className="panel settings">
+            <div className="card">
+              <h3>Startup</h3>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={launchAtLogin}
+                  onChange={(e) => toggleLaunchAtLogin(e.currentTarget.checked)}
+                />
+                <span>Start with the system (tray only)</span>
+              </label>
+            </div>
+
             <div className="card">
               <h3>Capture hotkey</h3>
               <p className="card-sub">Works from anywhere, even when the app is hidden.</p>

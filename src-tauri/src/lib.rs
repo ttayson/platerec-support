@@ -284,6 +284,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Start with the system. The main window is always hidden on startup (tray only).
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(capture::CaptureState::default())
         .manage(HotkeyStatus::default())
         // The tray window is never destroyed: any close request (e.g. Alt+F4) only hides it.

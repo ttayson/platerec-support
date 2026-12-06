@@ -538,6 +538,15 @@ button {
   color: var(--muted);
 }
 
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
 .field-label {
   margin-top: 4px;
   font-size: 12px;
