@@ -252,17 +252,6 @@ fn announce_opened(app: &AppHandle) {
     let _ = app.emit_to("main", "main-opened", ());
 }
 
-/// Brings the tray window to the front, next to the tray icon.
-fn show_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        announce_opened(app);
-        position_window_near_tray(&window);
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
-
 #[tauri::command]
 fn hide_main_window(app: AppHandle) {
     hide_main(&app);
@@ -291,21 +280,12 @@ pub(crate) fn position_window_near_tray(window: &tauri::WebviewWindow) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
-        // Must be the first plugin. Opening the app again only brings the running one forward.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_main(app);
-        }))
+    tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // Start with the system. The main window is always hidden on startup (tray only).
-        // Launched at login with --autostart: the app then stays hidden in the tray
-        .plugin(
-            tauri_plugin_autostart::Builder::new()
-                .args(["--autostart"])
-                .build(),
-        )
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         .manage(capture::CaptureState::default())
         .manage(HotkeyStatus::default())
         // The tray window is never destroyed: any close request (e.g. Alt+F4) only hides it.
@@ -411,21 +391,8 @@ TrayIconBuilder::new()
                 set_hotkey_error(app.handle(), Some(e));
             }
 
-            // Opened by the user: come to the front. Launched at login: stay in the tray.
-            if !std::env::args().any(|a| a == "--autostart") {
-                show_main(app.handle());
-            }
-
             Ok(())
         })
-        .build(tauri::generate_context!())
-        .expect("error while building tauri application");
-
-    app.run(|_app, _event| {
-        // macOS: clicking the app icon again (Finder, Spotlight) brings the window forward
-        #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = _event {
-            show_main(_app);
-        }
-    });
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }
