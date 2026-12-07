@@ -627,8 +627,17 @@ export default function Editor({ incoming, hotkey, onCapture, onStatus }: Props)
     if (!canvas || uploading) return;
     setUploading(true);
     try {
-      const pngBase64 = canvas.toDataURL("image/png").split(",")[1];
-      const url = await invoke<string>("upload_screenshot", { pngBase64 });
+      // JPEG is several times smaller than PNG for screenshots. Flatten onto white first
+      // (JPEG has no transparency).
+      const flat = document.createElement("canvas");
+      flat.width = canvas.width;
+      flat.height = canvas.height;
+      const ctx = flat.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, flat.width, flat.height);
+      ctx.drawImage(canvas, 0, 0);
+      const imageBase64 = flat.toDataURL("image/jpeg", 0.85).split(",")[1];
+      const url = await invoke<string>("upload_screenshot", { imageBase64 });
       setLink(url);
       setLinkCopied(false);
       await navigator.clipboard.writeText(url);

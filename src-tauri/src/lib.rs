@@ -44,9 +44,9 @@ fn set_app_config(new_config: AppConfig) -> Result<(), String> {
     save_config(&config)
 }
 
-/// Uploads a PNG (base64) to the screenshot Worker and returns the public link.
+/// Uploads a PNG or JPEG (base64) to the screenshot Worker and returns the public link.
 #[tauri::command]
-async fn upload_screenshot(png_base64: String) -> Result<String, String> {
+async fn upload_screenshot(image_base64: String) -> Result<String, String> {
     let config = load_config();
     let base = config
         .upload_url
@@ -58,13 +58,15 @@ async fn upload_screenshot(png_base64: String) -> Result<String, String> {
         .ok_or("Upload key is not set. Open Settings and fill it in.")?;
 
     let bytes = general_purpose::STANDARD
-        .decode(&png_base64)
+        .decode(&image_base64)
         .map_err(|e| format!("Failed to decode image: {}", e))?;
+
+    let content_type = if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) { "image/jpeg" } else { "image/png" };
 
     let response = Client::new()
         .put(format!("{}/upload", base.trim().trim_end_matches('/')))
         .bearer_auth(key.trim())
-        .header("content-type", "image/png")
+        .header("content-type", content_type)
         .body(bytes)
         .send()
         .await

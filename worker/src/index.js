@@ -1,11 +1,12 @@
 // Screenshot hosting Worker.
-//   PUT /upload   (Authorization: Bearer <UPLOAD_KEY>, body = PNG)  ->  { "url": "https://.../<id>.png" }
-//   GET /<id>.png                                                    ->  the image (public, unguessable id)
+//   PUT /upload   (Authorization: Bearer <UPLOAD_KEY>, body = PNG or JPEG)  ->  { "url": "https://.../<id>.png|jpg" }
+//   GET /<id>.png|jpg                                                ->  the image (public, unguessable id)
 
 const MAX_BYTES = 25 * 1024 * 1024;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
 const ID_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-const KEY_PATTERN = /^[A-Za-z0-9]{12}\.png$/;
+const KEY_PATTERN = /^[A-Za-z0-9]{12}\.(png|jpg)$/;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -53,14 +54,16 @@ async function handleUpload(request, env, url) {
   if (body.byteLength > MAX_BYTES) return json({ error: "file too large" }, 413);
 
   const head = new Uint8Array(body, 0, Math.min(8, body.byteLength));
-  if (!PNG_SIGNATURE.every((b, i) => head[i] === b)) {
-    return json({ error: "only PNG images are accepted" }, 415);
+  const isPng = PNG_SIGNATURE.every((b, i) => head[i] === b);
+  const isJpeg = JPEG_SIGNATURE.every((b, i) => head[i] === b);
+  if (!isPng && !isJpeg) {
+    return json({ error: "only PNG or JPEG images are accepted" }, 415);
   }
 
-  const key = `${randomId()}.png`;
+  const key = `${randomId()}.${isPng ? "png" : "jpg"}`;
   await env.BUCKET.put(key, body, {
     httpMetadata: {
-      contentType: "image/png",
+      contentType: isPng ? "image/png" : "image/jpeg",
       cacheControl: "public, max-age=31536000, immutable",
     },
   });
