@@ -15,6 +15,8 @@ use tauri::{Emitter, State};
 
 mod capture;
 mod config;
+#[cfg(windows)]
+mod tray_promote;
 use config::{AppConfig, load_config, save_config};
 
 #[tauri::command]
@@ -384,6 +386,10 @@ TrayIconBuilder::new()
         }
     })
     .build(app)?;
+
+            // Windows: show the tray icon outside the overflow, first run only
+            #[cfg(windows)]
+            tray_promote::promote_tray_icon_first_run();
 
             // Global capture hotkey (configurable)
             if let Err(e) = register_capture_hotkey(app.handle(), &saved_hotkey()) {

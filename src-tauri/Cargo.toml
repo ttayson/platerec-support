@@ -36,3 +36,6 @@ tauri-plugin-autostart = "2.7.0"
 # Our own crate stays unoptimized so incremental rebuilds remain fast.
 [profile.dev.package."*"]
 opt-level = 3
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
