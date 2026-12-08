@@ -421,7 +421,7 @@ function App() {
           <span className="brand-mark">
             <IconCapture size={15} />
           </span>
-          <span className="brand-name">PlateRec Dev</span>
+          <span className="brand-name">Platerec Support</span>
         </div>
         <button
           className="win-btn"

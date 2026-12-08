@@ -1,4 +1,4 @@
-# PlateRec Dev
+# Platerec Support
 
 A small tray app (Windows and macOS) for capturing a region of the screen, annotating it, and either sending it to the [Plate Recognizer](https://platerecognizer.com) API or uploading it and getting a shareable link.
 

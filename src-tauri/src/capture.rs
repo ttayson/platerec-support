@@ -314,7 +314,7 @@ fn open_editor(app: &AppHandle, data_url: String) -> Result<(), String> {
         EDITOR_LABEL,
         WebviewUrl::App("index.html?editor=1".into()),
     )
-    .title("PlateRec Dev - Editor")
+    .title("Platerec Support - Editor")
     .inner_size(1100.0, 740.0)
     .min_inner_size(640.0, 420.0)
     .center()
